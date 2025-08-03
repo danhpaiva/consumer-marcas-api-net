@@ -1,0 +1,140 @@
+﻿@page "/"
+@using ConsumerMarcasApi.Models
+@using System.Text.Json
+@inject HttpClient Http
+
+<PageTitle>Marcas FIPE</PageTitle>
+
+<div class="container p-4 mx-auto max-w-2xl bg-gray-50 rounded-xl shadow-lg mt-8">
+
+    <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Consulta de Marcas FIPE</h1>
+
+    <p class="text-center text-gray-600 mb-6">
+        Informe o tipo de veículo para buscar as marcas correspondentes.
+        Os tipos válidos são 'carros' ou 'motos'.
+    </p>
+
+    <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
+        <label for="tipoVeiculo" class="sr-only">Tipo de Veículo</label>
+
+        <input id="tipoVeiculo" type="text" @bind="tipoVeiculo" placeholder="Ex: carros ou motos"
+               class="px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full sm:w-64" />
+
+        <button @onclick="GetMarcas" disabled="@isLoading"
+                class="btn btn-primary">
+
+            @if (isLoading)
+            {
+                <span class="animate-spin inline-block h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2"></span>
+                <span>Carregando...</span>
+            }
+            else
+            {
+                <span>Consultar API</span>
+            }
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="bg-gray-100 p-4 rounded-lg border border-gray-300 mb-6">
+            <p class="text-center text-gray-700 font-medium">@statusMessage</p>
+        </div>
+    }
+
+    <!--
+
+    @if (marcas.Count > 0)
+    {
+        <div class="mt-8">
+            <h2 class="text-2xl font-bold text-center text-gray-800 mb-4">Marcas Encontradas</h2>
+
+            <div class="bg-white rounded-lg shadow-md p-4">
+                <ul class="space-y-2">
+
+                @foreach (var marca in marcas)
+                {
+                        <li class="bg-blue-50 p-3 rounded-md border border-blue-200 flex justify-between items-center">
+                            <span class="text-gray-800 font-medium">@marca.Nome</span>
+                            <span class="text-sm text-gray-500">Valor: @marca.Valor</span>
+                        </li>
+                }
+
+                </ul>
+            </div>
+        </div>
+    }
+
+    -->
+</div>
+
+@code {
+    private List<Marca> marcas = new();
+    private string tipoVeiculo = "carros";
+    private string statusMessage = string.Empty;
+    private bool isLoading = false;
+    const string carroFavorito = "Ferrari";
+    const string motoFavorita = "HARLEY-DAVIDSON";
+
+    private async Task GetMarcas()
+    {
+        marcas.Clear();
+        statusMessage = string.Empty;
+        isLoading = true;
+
+        try
+        {
+            string url = $"https://brasilapi.com.br/api/fipe/marcas/v1/{tipoVeiculo}";
+
+
+            var response = await Http.GetAsync(url);
+
+            if (response.IsSuccessStatusCode)
+            {
+                string jsonContent = await response.Content.ReadAsStringAsync();
+
+                var fetchedMarcas = JsonSerializer.Deserialize<List<Marca>>(jsonContent, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                if (fetchedMarcas != null)
+                {
+                    marcas = fetchedMarcas;
+                    statusMessage = $"Foram encontradas {marcas.Count} marcas de {tipoVeiculo}.";
+
+
+                    if (tipoVeiculo.Equals("carros", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (marcas.Any(m => m.Nome?.Equals(carroFavorito, StringComparison.OrdinalIgnoreCase) ?? false))
+                            statusMessage += $"\nEncontrou seu modelo de carro favorito: {carroFavorito}";
+                    }
+
+
+                    else if (tipoVeiculo.Equals("motos", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (marcas.Any(m => m.Nome?.Equals(motoFavorita, StringComparison.OrdinalIgnoreCase) ?? false))
+                            statusMessage += $"\nEncontrou seu modelo de moto favorita: {motoFavorita}";
+                    }
+                }
+                else
+                    statusMessage = "Erro ao desserializar os dados da API.";
+            }
+            else
+                statusMessage = $"Erro na requisição: {response.ReasonPhrase} ({response.StatusCode}). Verifique se o tipo de veículo está correto.";
+        }
+        catch (HttpRequestException httpEx)
+        {
+            statusMessage = $"Erro de rede: {httpEx.Message}. Verifique sua conexão com a internet.";
+        }
+        catch (JsonException jsonEx)
+        {
+            statusMessage = $"Erro ao processar a resposta da API: {jsonEx.Message}.";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Ocorreu um erro inesperado: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
